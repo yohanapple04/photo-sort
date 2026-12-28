@@ -52,3 +52,6 @@ jobs:
       - name: 윈도우 휴대기기 기능
         if: ${{ !cancelled() }}
         run: '& $env:PY tests/test_windows.py com'
+      - name: 윈도우 기능으로 사진 옮기고 되돌리기
+        if: ${{ !cancelled() }}
+        run: '& $env:PY tests/test_windows.py move'

@@ -1,5 +1,5 @@
-"""윈도우 시험. 만들어 낸 그림만 쓴다. flow: 분류→모음 그림→답→결과 화면 / edge: 브라우저로 iCloud 로그인 화면 / com: 윈도우 휴대기기 기능.
-쓰는 법: python test_windows.py flow|edge|com   (flow 와 edge 는 맥에서도 돈다)"""
+"""윈도우 시험. 만들어 낸 그림만 쓴다. flow: 분류→모음 그림→답→결과 화면 / edge: 브라우저로 iCloud 로그인 화면 / com: 윈도우 휴대기기 기능 / move: 그 기능으로 실제 드라이브의 사진 옮기기·되돌리기.
+쓰는 법: python test_windows.py flow|edge|com|move   (flow 와 edge 는 맥에서도 돈다)"""
 import ctypes as C, json, os, pathlib, platform, subprocess, sys, tempfile, time, urllib.error, urllib.request
 for s in (sys.stdout, sys.stderr): s.reconfigure(encoding="utf8", errors="replace")
 APP = pathlib.Path(os.environ.get("PHOTOSORT_APP") or pathlib.Path(__file__).resolve().parent.parent / "photo-sort"); sys.path.insert(0, str(APP))
@@ -85,4 +85,30 @@ def com():
     W.new("device"); print("연결된 기기:", W.devices()); print("윈도우 휴대기기 기능 OK")
 
 
-t = time.time(); {"flow": flow, "edge": edge, "com": com}[sys.argv[1]](); print(f"{time.time() - t:.0f}초")
+def move():
+    """깃허브 윈도우의 빈 'Temp' 드라이브는 휴대기기로도 잡힌다. 그 안의 DCIM 을 폰으로 삼아 읽기→옮기기→되돌리기를 진짜로 한다. 폰(MTP)은 아니다."""
+    import hashlib, src_android as S, wpd as W
+    from PIL import Image
+    assert os.environ.get("GITHUB_ACTIONS"), "빌린 윈도우에서만 돌린다"
+    W.start(); label = W.devices()[0][1]
+    def name_of(r): b = C.create_unicode_buffer(261); C.windll.kernel32.GetVolumeInformationW(r, b, 261, None, None, None, None, 0); return b.value
+    root = next(pathlib.Path(r) for r in (f"{c}:\\" for c in "DEFGH") if os.path.exists(r) and name_of(r) == label); assert not (root / "DCIM").exists()
+    for f in ("Camera", "Screenshots"): (root / "DCIM" / f).mkdir(parents=True)
+    for i in range(130):
+        n = f"Camera/한글 '사진' ({i}).jpg" if i < 120 else f"Screenshots/Screenshot_20261201_1011{i - 100}.jpg"
+        p = root / "DCIM" / n; Image.effect_noise((640, 480), 20 + i).convert("RGB").save(p); os.utime(p, (1.76e9 + i * 60,) * 2)
+    (root / "DCIM/Camera/영상.mp4").write_bytes(b"video"); (root / "DCIM/Camera/깨짐.jpg").write_bytes(b"x")
+    snap = lambda: {str(p.relative_to(root)): (hashlib.sha256(p.read_bytes()).hexdigest(), int(p.stat().st_mtime)) for p in (root / "DCIM").rglob("*") if p.is_file()}
+    before = snap()
+    def no_adb(*a): raise AssertionError("윈도우 기본 기능으로 못 하고 adb 로 넘어갔다")
+    S.Adb = no_adb; d = pathlib.Path(tempfile.mkdtemp()); (d / "thumbs").mkdir(); S.scan(d, 0)
+    L = json.loads((d / "list.json").read_text(encoding="utf8")); assert len(L) == 130 and sum(m["shot"] for m in L) == 10, len(L)
+    shots = [m["id"] for m in L if m["shot"]]; cam = [m["id"] for m in L if not m["shot"]]
+    (d / "albums.json").write_text(json.dumps([{"name": "삭제 후보", "ids": cam[:70]}, {"name": "음식·카페", "ids": cam[70:100]}, {"name": "스크린샷", "ids": shots}]), encoding="utf8")
+    S.apply(d); now = snap(); count = lambda f: len(list((root / "DCIM" / f).glob("*.jpg")))
+    assert (count("정리_삭제 후보"), count("정리_음식·카페"), count("정리_스크린샷"), count("Camera")) == (70, 30, 10, 21), now.keys()
+    assert sorted(now.values()) == sorted(before.values()), "내용이나 날짜가 바뀜"
+    S.undo(d); assert snap() == before, "되돌린 뒤가 처음과 다름"; print("윈도우 기본 기능으로 110장 옮기기→되돌리기 OK (내용·날짜 그대로)")
+
+
+t = time.time(); {"flow": flow, "edge": edge, "com": com, "move": move}[sys.argv[1]](); print(f"{time.time() - t:.0f}초")
