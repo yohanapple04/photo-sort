@@ -1,5 +1,5 @@
 """아이폰 + 윈도우: icloud.com 에서 미리보기를 읽고 앨범을 만든다. 윈도우용 iCloud 앱은 필요 없다.
-로그인은 열린 창에서 사용자가 직접 한다. 이 코드는 비밀번호를 읽거나 저장하지 않는다.
+로그인은 열린 창에서 사용자가 직접 한다. 이 코드는 비밀번호를 읽거나 저장하지 않는다. 로그인 상태(쿠키)만 정리하는 동안 남겼다가 지운다.
 애플의 공식 통로가 아니라 icloud.com 사진 화면이 쓰는 것과 같은 요청을 보낸다. 애플이 바꾸면 고쳐야 한다."""
 import base64, concurrent.futures as cf, json, plistlib, re, shutil, sys, time, urllib.request, uuid
 
@@ -11,18 +11,20 @@ API = re.compile(r"(https://[^/]+/database/1/com\.apple\.photos\.cloud/productio
 class Cloud:
     def __init__(self, work, wait=900):
         from playwright.sync_api import sync_playwright
-        self.pw, self.base = sync_playwright().start(), None
+        self.pw, self.base, self.jar = sync_playwright().start(), None, work / "browser-profile" / "login.json"
         for ch in ("msedge", "chrome"):   # 윈도우에는 엣지가 늘 있다
             try: self.ctx = self.pw.chromium.launch_persistent_context(str(work / "browser-profile"), channel=ch, headless=False, no_viewport=True); break
             except Exception as e: err = e
         else: self.pw.stop(); sys.exit(f"엣지나 크롬을 열지 못했습니다: {err}")
+        # 창을 닫으면 로그인이 풀려 단계마다 다시 물었다. 정리가 끝날 때까지만 이 컴퓨터에 남겨 두고, logout 이 폴더째 지운다
+        if self.jar.exists(): self.ctx.add_cookies(json.loads(self.jar.read_text(encoding="utf8")))
         def seen(r):
             m = API.match(r.url)
             if m and not self.base: self.base, self.query = m[1], m[2]
         self.ctx.on("request", seen)
         page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
         page.goto(SITE + "/photos/", wait_until="domcontentloaded", timeout=90000)
-        print("열린 창에서 iCloud 에 로그인해 주세요. '로그인 상태 유지'를 켜면 다시 묻지 않습니다. 사진 화면이 보일 때까지 기다립니다", flush=True)
+        print("열린 창에서 iCloud 에 로그인해 주세요. 앞 단계에서 이미 했으면 저절로 넘어갑니다. 사진 화면이 보일 때까지 기다립니다", flush=True)
         end = time.time() + wait
         while not self.base and time.time() < end:
             if not self.ctx.pages: self.pw.stop(); sys.exit("창이 닫혔습니다. 다시 실행해 주세요")
@@ -30,7 +32,10 @@ class Cloud:
         if not self.base: self.close(); sys.exit("로그인이 확인되지 않았습니다. 사진 화면이 안 보이면 아이폰 설정 → 내 이름 → iCloud → '웹에서 iCloud 데이터 접근'이 켜져 있는지 확인하세요")
         print("로그인 확인", flush=True)
 
-    def close(self): self.ctx.close(); self.pw.stop()
+    def close(self):
+        if self.base:
+            self.jar.touch(0o600); self.jar.write_text(json.dumps(self.ctx.cookies()), encoding="utf8")
+        self.ctx.close(); self.pw.stop()
 
     def post(self, path, body):
         """실패하면 쉬었다 다시 보낸다. 만드는 요청도 이름표(recordName)를 미리 정해 보내므로 두 번 가도 하나만 생긴다."""
