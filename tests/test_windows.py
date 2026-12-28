@@ -86,9 +86,11 @@ def com():
 
 
 def move():
-    """깃허브 윈도우의 빈 'Temp' 드라이브는 휴대기기로도 잡힌다. 그 안의 DCIM 을 폰으로 삼아 읽기→옮기기→되돌리기를 진짜로 한다. 폰(MTP)은 아니다."""
+    """깃허브 윈도우의 빈 'Temp' 드라이브는 휴대기기로도 잡힌다. 그 안의 DCIM 을 폰으로 삼아 읽기→폴더 만들기→옮기기를 진짜로 한다. 폰(MTP)은 아니다.
+    드라이브가 '옮기기'를 지원하지 않는다고 스스로 밝히면, 사진을 건드리지 않고 adb 로 넘어가는지를 본다."""
     import hashlib, src_android as S, wpd as W
     from PIL import Image
+    from ctypes import byref, c_uint32, c_void_p
     assert os.environ.get("GITHUB_ACTIONS"), "빌린 윈도우에서만 돌린다"
     W.start(); label = W.devices()[0][1]
     def name_of(r): b = C.create_unicode_buffer(261); C.windll.kernel32.GetVolumeInformationW(r, b, 261, None, None, None, None, 0); return b.value
@@ -100,12 +102,21 @@ def move():
     (root / "DCIM/Camera/영상.mp4").write_bytes(b"video"); (root / "DCIM/Camera/깨짐.jpg").write_bytes(b"x")
     snap = lambda: {str(p.relative_to(root)): (hashlib.sha256(p.read_bytes()).hexdigest(), int(p.stat().st_mtime)) for p in (root / "DCIM").rglob("*") if p.is_file()}
     before = snap()
-    def no_adb(*a): raise AssertionError("윈도우 기본 기능으로 못 하고 adb 로 넘어갔다")
+    k = W.Device(W.devices()[0][0]).dev.get(6).get(3); n, cmds = c_uint32(), []; k.call(3, (c_void_p,), byref(n))
+    for i in range(n.value): y = W.KEY(); k.call(4, (c_uint32, c_void_p), i, byref(y)); cmds.append((bytes(y.g.b), y.pid))
+    OM = bytes(W.guid("ef1e43dd-a9ed-4341-8bcc-186192aea089").b); can = (OM, 8) in cmds
+    print("이 장치가 지원한다고 밝힌 파일 명령(2 폴더 만들기, 7 지우기, 8 옮기기, 9 복사):", sorted(p for g, p in cmds if g == OM)); assert (OM, 2) in cmds
+    class ToAdb(Exception): pass
+    def no_adb(*a): raise ToAdb
     S.Adb = no_adb; d = pathlib.Path(tempfile.mkdtemp()); (d / "thumbs").mkdir(); S.scan(d, 0)
     L = json.loads((d / "list.json").read_text(encoding="utf8")); assert len(L) == 130 and sum(m["shot"] for m in L) == 10, len(L)
     shots = [m["id"] for m in L if m["shot"]]; cam = [m["id"] for m in L if not m["shot"]]
     (d / "albums.json").write_text(json.dumps([{"name": "삭제 후보", "ids": cam[:70]}, {"name": "음식·카페", "ids": cam[70:100]}, {"name": "스크린샷", "ids": shots}]), encoding="utf8")
-    S.apply(d); now = snap(); count = lambda f: len(list((root / "DCIM" / f).glob("*.jpg")))
+    try: S.apply(d)
+    except ToAdb:
+        assert not can, "옮기기를 지원하는 장치인데 실패했다"; assert snap() == before, "옮기지 못했는데 사진이 바뀜"
+        assert (root / "DCIM/정리_삭제 후보").is_dir() and (d / "made.json").exists(); print("읽기·폴더 만들기 OK, 옮기기 미지원 장치 → 사진 그대로 두고 adb 로 넘어감 OK"); return
+    now = snap(); count = lambda f: len(list((root / "DCIM" / f).glob("*.jpg")))
     assert (count("정리_삭제 후보"), count("정리_음식·카페"), count("정리_스크린샷"), count("Camera")) == (70, 30, 10, 21), now.keys()
     assert sorted(now.values()) == sorted(before.values()), "내용이나 날짜가 바뀜"
     S.undo(d); assert snap() == before, "되돌린 뒤가 처음과 다름"; print("윈도우 기본 기능으로 110장 옮기기→되돌리기 OK (내용·날짜 그대로)")
