@@ -1,0 +1,4 @@
+__pycache__/
+.DS_Store
+photo-sort/models/*
+!photo-sort/models/face.onnx

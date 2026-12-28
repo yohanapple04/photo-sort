@@ -1,0 +1,54 @@
+name: 윈도우 시험
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 한글과 띄어쓰기가 든 사용자 폴더 만들기
+        run: |
+          $h = 'C:\Users\한글 사용자'
+          New-Item -ItemType Directory -Force "$h\AppData\Local\Temp", "$h\.claude\skills" | Out-Null
+          Copy-Item -Recurse photo-sort "$h\.claude\skills\photo-sort"
+          @("USERPROFILE=$h", "HOME=$h", "LOCALAPPDATA=$h\AppData\Local", "TEMP=$h\AppData\Local\Temp", "TMP=$h\AppData\Local\Temp",
+            "PHOTOSORT_APP=$h\.claude\skills\photo-sort", "PY=$h\PhotoSort\env\Scripts\python.exe") | Add-Content -Encoding utf8 $env:GITHUB_ENV
+          "$h\.local\bin" | Add-Content -Encoding utf8 $env:GITHUB_PATH
+      - name: uv 설치
+        run: powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+      - name: 파이썬과 부품 설치
+        run: |
+          $ErrorActionPreference = 'Stop'; $PSNativeCommandUseErrorActionPreference = $true
+          uv --version
+          uv venv --python 3.12 "$env:USERPROFILE\PhotoSort\env"
+          uv pip install --python $env:PY -r "$env:PHOTOSORT_APP\requirements.txt" -r "$env:PHOTOSORT_APP\requirements-iphone-windows.txt" -r "$env:PHOTOSORT_APP\requirements-android.txt"
+          & $env:PY -c "import platform, sys; print(sys.version, platform.machine())"
+      - name: check (한국어 콘솔)
+        shell: cmd
+        run: |
+          chcp 949
+          "%PY%" "%PHOTOSORT_APP%\run.py" check
+      - name: 분류부터 결과 화면까지
+        run: '& $env:PY tests/test_windows.py flow'
+      - name: 가짜 iCloud 전체 흐름
+        if: ${{ !cancelled() }}
+        env:
+          PYTHONUTF8: 1
+        run: '& $env:PY tests/test_icloud.py'
+      - name: 엣지로 iCloud 로그인 화면
+        if: ${{ !cancelled() }}
+        run: '& $env:PY tests/test_windows.py edge'
+      - name: 윈도우 휴대기기 기능
+        if: ${{ !cancelled() }}
+        run: '& $env:PY tests/test_windows.py com'
