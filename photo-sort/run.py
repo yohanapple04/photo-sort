@@ -1,6 +1,6 @@
 """사진 정리. 순서: check → scan → classify → (sheets → answers) → apply → show. 언제든 undo.
 사진을 지우는 기능은 없다. 모든 중간 파일은 홈 폴더의 PhotoSort 에만 생긴다."""
-import argparse, collections, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, time, urllib.request
+import argparse, collections, hashlib, json, os, pathlib, platform, shutil, subprocess, sys, time, urllib.error, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent
 WORK = pathlib.Path(os.environ.get("PHOTOSORT_HOME") or pathlib.Path.home() / "PhotoSort")
@@ -28,6 +28,21 @@ def source(kind=None):
     return s
 
 
+def fetch(url, part):
+    """이어받는다. 중간에 끊기거나 명령이 멈춰도 받은 만큼은 남는다."""
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    try: r = urllib.request.urlopen(urllib.request.Request(url, headers={"Range": f"bytes={have}-"} if have else {}), timeout=60)
+    except urllib.error.HTTPError as e:
+        if e.code == 416: os.remove(part)   # 받다 만 파일이 이상하면 처음부터
+        raise
+    with r, open(part, "ab" if r.status == 206 else "wb") as w:
+        total, shown = w.tell() + int(r.headers["Content-Length"]), time.time()
+        while b := r.read(1 << 18):
+            w.write(b)
+            if time.time() - shown > 10: shown = time.time(); print(f"  {w.tell() / 1e6:.0f} / {total / 1e6:.0f}MB", flush=True)
+        if w.tell() < total: raise OSError("받다가 끊김")
+
+
 def check(a):
     for f, (sub, sha) in MODELS.items():
         p = HERE / "models" / f
@@ -36,8 +51,7 @@ def check(a):
         print("분류 모델 내려받는 중:", f, flush=True)
         for n in range(7):   # 모델 사이트가 잠깐 멈추는 일이 있어 2분쯤 버틴다
             try:
-                with urllib.request.urlopen(HF + sub + f, timeout=60) as r, open(str(p) + ".part", "wb") as w: shutil.copyfileobj(r, w)
-                os.replace(str(p) + ".part", p)
+                fetch(HF + sub + f, str(p) + ".part"); os.replace(str(p) + ".part", p)
                 if ok(): break
             except OSError as e: print("  다시 시도:", e, flush=True); time.sleep(2 * 2 ** n)
         else: sys.exit(f"{f} 를 받지 못했습니다. 인터넷 연결을 확인하고 check 를 다시 실행하세요")

@@ -31,7 +31,7 @@ description: 폰 사진을 앨범별로 나누고 겹친 사진을 '삭제 후�
 1. `uv` 가 없으면 설치: 맥 `curl -LsSf https://astral.sh/uv/install.sh | sh` / 윈도우 `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
 2. `uv venv --python 3.12 "<홈>/PhotoSort/env"`
 3. `uv pip install --python "<env 안의 파이썬>" -r "<폴더>/requirements.txt"` 에 더해 `iphone` 이면 `-r requirements-iphone-windows.txt`, `android` 면 `-r requirements-android.txt`
-4. `<파이썬> "<폴더>/run.py" check` → 분류 모델 약 210MB 를 받고 "준비 완료"가 나와야 한다. 맥에서는 이때 이 앱(`mac/PhotoSort.app`)에 붙은 '인터넷에서 받음' 표시를 뗀다. 사용자에게 그렇다고 알린다.
+4. `<파이썬> "<폴더>/run.py" check` → 분류 모델 약 210MB 를 받고 "준비 완료"가 나와야 한다. 인터넷에 따라 1~10분 걸리니 먼저 그렇게 말하고 백그라운드로 돌린다. 끊기면 다시 실행한다(이어받는다). 맥에서는 이때 이 앱(`mac/PhotoSort.app`)에 붙은 '인터넷에서 받음' 표시를 뗀다. 사용자에게 그렇다고 알린다.
 
 파이썬 위치: 맥 `~/PhotoSort/env/bin/python`, 윈도우 `%USERPROFILE%\PhotoSort\env\Scripts\python.exe`
 
