@@ -34,12 +34,12 @@ def check(a):
         ok = lambda: p.exists() and hashlib.sha256(p.read_bytes()).hexdigest() == sha
         if ok(): continue
         print("분류 모델 내려받는 중:", f, flush=True)
-        for n in range(4):
+        for n in range(7):   # 모델 사이트가 잠깐 멈추는 일이 있어 2분쯤 버틴다
             try:
                 with urllib.request.urlopen(HF + sub + f, timeout=60) as r, open(str(p) + ".part", "wb") as w: shutil.copyfileobj(r, w)
                 os.replace(str(p) + ".part", p)
                 if ok(): break
-            except OSError as e: print("  다시 시도:", e, flush=True); time.sleep(3)
+            except OSError as e: print("  다시 시도:", e, flush=True); time.sleep(2 * 2 ** n)
         else: sys.exit(f"{f} 를 받지 못했습니다. 인터넷 연결을 확인하고 check 를 다시 실행하세요")
     import classify
     classify.session("vision_model_quantized.onnx")
