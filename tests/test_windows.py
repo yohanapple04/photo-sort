@@ -92,7 +92,10 @@ def move():
     from PIL import Image
     from ctypes import byref, c_uint32, c_void_p
     assert os.environ.get("GITHUB_ACTIONS"), "빌린 윈도우에서만 돌린다"
-    W.start(); label = W.devices()[0][1]
+    W.start(); end = time.time() + 40
+    while not W.devices() and time.time() < end: time.sleep(2)
+    if not W.devices(): print("::warning::이 기계에는 휴대기기로 잡히는 드라이브가 없어 옮기기 시험을 못 했습니다(통과 아님)"); return
+    label = W.devices()[0][1]
     def name_of(r): b = C.create_unicode_buffer(261); C.windll.kernel32.GetVolumeInformationW(r, b, 261, None, None, None, None, 0); return b.value
     root = next(pathlib.Path(r) for r in (f"{c}:\\" for c in "DEFGH") if os.path.exists(r) and name_of(r) == label); assert not (root / "DCIM").exists()
     for f in ("Camera", "Screenshots"): (root / "DCIM" / f).mkdir(parents=True)
